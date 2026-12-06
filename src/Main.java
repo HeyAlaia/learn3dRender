@@ -6,6 +6,9 @@ import java.util.List;
 
 public class Main {
 
+    /** 细分轮数：4 → 16 → 64 → 256 → 1024 个三角形 */
+    private static final int SUBDIVISIONS = 4;
+
     public static void main(String[] args) {
         JFrame frame = new JFrame();
         Container pane = frame.getContentPane();
@@ -29,6 +32,13 @@ public class Main {
                 new Vertex(100, -100, -100),
                 new Vertex(-100, -100, 100),
                 Color.BLUE));
+
+        // 每一轮把每个三角形一分为四，并把顶点推到球面上
+        for (int i = 0; i < SUBDIVISIONS; i++) {
+            tris = inflate(tris);
+        }
+        // 匿名内部类只能捕获 effectively final 的变量
+        final List<Triangle> model = tris;
 
         // slider to control horizontal rotation
         JSlider headingSlider = new JSlider(0, 360, 180);
@@ -69,7 +79,7 @@ public class Main {
                     zBuffer[q] = Double.NEGATIVE_INFINITY;
                 }
 
-                for (Triangle t : tris) {
+                for (Triangle t : model) {
                     Vertex v1 = transform.transform(t.v1());
                     Vertex v2 = transform.transform(t.v2());
                     Vertex v3 = transform.transform(t.v3());
@@ -161,6 +171,40 @@ public class Main {
         int blue = (int) Math.pow(blueLinear, 1 / 2.4);
 
         return new Color(red, green, blue);
+    }
+
+    /** 每个三角形一分为四，并把顶点推到球面上。 */
+    private static List<Triangle> inflate(List<Triangle> tris) {
+        List<Triangle> result = new ArrayList<>();
+        for (Triangle t : tris) {
+            Vertex v1 = projectToSphere(t.v1());
+            Vertex v2 = projectToSphere(t.v2());
+            Vertex v3 = projectToSphere(t.v3());
+            Vertex m1 = projectToSphere(midpoint(v1, v2));
+            Vertex m2 = projectToSphere(midpoint(v2, v3));
+            Vertex m3 = projectToSphere(midpoint(v1, v3));
+
+            result.add(new Triangle(v1, m1, m3, t.color()));
+            result.add(new Triangle(v2, m1, m2, t.color()));
+            result.add(new Triangle(v3, m2, m3, t.color()));
+            result.add(new Triangle(m1, m2, m3, t.color()));
+        }
+        return result;
+    }
+
+    private static Vertex midpoint(Vertex a, Vertex b) {
+        return new Vertex(
+                (a.x() + b.x()) / 2,
+                (a.y() + b.y()) / 2,
+                (a.z() + b.z()) / 2
+        );
+    }
+
+    /** 把顶点沿半径方向推到半径 sqrt(30000) ≈ 173.2 的球面上。 */
+    private static Vertex projectToSphere(Vertex v) {
+        double length = Math.sqrt(v.x() * v.x() + v.y() * v.y() + v.z() * v.z());
+        double scale = Math.sqrt(30000) / length;
+        return new Vertex(v.x() * scale, v.y() * scale, v.z() * scale);
     }
 
     public record Vertex(double x, double y, double z) {
