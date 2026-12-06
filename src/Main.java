@@ -74,6 +74,11 @@ public class Main {
                     Vertex v2 = transform.transform(t.v2());
                     Vertex v3 = transform.transform(t.v3());
 
+                    // 法线必须在旋转之后的顶点上求：光照要跟着物体一起转
+                    Vertex normal = normal(v1, v2, v3);
+                    double shade = Math.abs(normal.z()); // 光线方向 (0,0,1)，所以 cosθ = Nz
+                    Color shaded = getShade(t.color(), shade);
+
                     // 不再用 Graphics2D 平移，手动把原点挪到画布中心
                     v1 = new Vertex(v1.x() + getWidth() / 2.0, v1.y() + getHeight() / 2.0, v1.z());
                     v2 = new Vertex(v2.x() + getWidth() / 2.0, v2.y() + getHeight() / 2.0, v2.z());
@@ -102,7 +107,7 @@ public class Main {
                                 double depth = b1 * v1.z() + b2 * v2.z() + b3 * v3.z();
                                 int zIndex = y * img.getWidth() + x;
                                 if (zBuffer[zIndex] < depth) {
-                                    img.setRGB(x, y, t.color().getRGB());
+                                    img.setRGB(x, y, shaded.getRGB());
                                     zBuffer[zIndex] = depth;
                                 }
                             }
@@ -120,6 +125,42 @@ public class Main {
 
         frame.setSize(400, 400);
         frame.setVisible(true);
+    }
+
+    /** 三角形法线：AB × AC，再归一化。 */
+    private static Vertex normal(Vertex v1, Vertex v2, Vertex v3) {
+        double abx = v2.x() - v1.x();
+        double aby = v2.y() - v1.y();
+        double abz = v2.z() - v1.z();
+        double acx = v3.x() - v1.x();
+        double acy = v3.y() - v1.y();
+        double acz = v3.z() - v1.z();
+
+        double nx = aby * acz - abz * acy;
+        double ny = abz * acx - abx * acz;
+        double nz = abx * acy - aby * acx;
+
+        double length = Math.sqrt(nx * nx + ny * ny + nz * nz);
+        if (length == 0) {
+            return new Vertex(0, 0, 0);
+        }
+        return new Vertex(nx / length, ny / length, nz / length);
+    }
+
+    /**
+     * Java 的 Color 是 sRGB 编码，直接乘 shade 会暗得太快。
+     * 先近似转到线性空间，乘完 shade 再转回 sRGB。
+     */
+    private static Color getShade(Color color, double shade) {
+        double redLinear = Math.pow(color.getRed(), 2.4) * shade;
+        double greenLinear = Math.pow(color.getGreen(), 2.4) * shade;
+        double blueLinear = Math.pow(color.getBlue(), 2.4) * shade;
+
+        int red = (int) Math.pow(redLinear, 1 / 2.4);
+        int green = (int) Math.pow(greenLinear, 1 / 2.4);
+        int blue = (int) Math.pow(blueLinear, 1 / 2.4);
+
+        return new Color(red, green, blue);
     }
 
     public record Vertex(double x, double y, double z) {
